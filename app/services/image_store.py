@@ -49,26 +49,34 @@ class ImageStore:
         # Generate unique ID
         image_id = str(uuid.uuid4())
         
-        # Determine file extension
-        ext = self._get_extension(content_type)
-        filename = f"{image_id}{ext}"
-        local_path = filename  # Relative path
-        
         # Decode base64
         try:
             # Handle data URL prefix if present
             if base64_data.startswith("data:"):
-                # Extract the base64 part after the comma
-                base64_data = base64_data.split(",", 1)[1]
+                # Extract content type and the base64 part after the comma
+                header, base64_data = base64_data.split(",", 1)
+                mime = header[5:].split(";", 1)[0].strip().lower()
+                if mime.startswith("image/"):
+                    content_type = mime
             
             image_bytes = base64.b64decode(base64_data)
+            detected_type = self._detect_content_type(image_bytes)
+            if detected_type:
+                content_type = detected_type
         except Exception as e:
             logger.error(f"Failed to decode base64: {e}")
             raise ValueError(f"Invalid base64 data: {e}")
+
+        # Determine file extension after detecting the actual image type.
+        ext = self._get_extension(content_type)
+        filename = f"{image_id}{ext}"
+        local_path = filename  # Relative path
         
         # Write to disk
         file_path = self.images_dir / filename
-        file_path.write_bytes(image_bytes)
+        tmp_path = file_path.with_suffix(file_path.suffix + ".tmp")
+        tmp_path.write_bytes(image_bytes)
+        tmp_path.replace(file_path)
         
         size_bytes = len(image_bytes)
         logger.info(f"Saved image {image_id} ({size_bytes} bytes) to {file_path}")
@@ -430,6 +438,18 @@ class ImageStore:
         }
         return mapping.get(content_type, ".png")
 
+    def _detect_content_type(self, image_bytes: bytes) -> Optional[str]:
+        """Detect common image content types from magic bytes."""
+        if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "image/png"
+        if image_bytes.startswith(b"\xff\xd8\xff"):
+            return "image/jpeg"
+        if image_bytes.startswith(b"GIF87a") or image_bytes.startswith(b"GIF89a"):
+            return "image/gif"
+        if len(image_bytes) >= 12 and image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP":
+            return "image/webp"
+        return None
+
 
 async def extract_image_id_from_url(url: str, public_base_url: str = "") -> Optional[str]:
     """
@@ -475,12 +495,13 @@ async def extract_image_id_from_url(url: str, public_base_url: str = "") -> Opti
             # Get the last part (in case of multiple /images/ in URL)
             image_id_part = parts[-1]
             
-            # Remove query string and fragment
+            # Remove query string, fragment, and optional image suffix
             image_id = image_id_part.split("?")[0].split("#")[0].strip()
             
-            # Remove any trailing slashes or file extensions that might be appended
             if image_id.endswith("/"):
                 image_id = image_id[:-1]
+            image_id = image_id.rsplit("/", 1)[-1]
+            image_id = image_id.rsplit(".", 1)[0]
             
             # Basic UUID validation (36 chars with hyphens in correct positions)
             if len(image_id) == 36 and image_id.count("-") == 4:

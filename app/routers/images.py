@@ -10,15 +10,81 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from datetime import datetime
+from uuid import UUID
 
 from app.db import get_db
 from app.models import Image
-from app.config import IMAGES_DIR
+from app.config import IMAGES_DIR, IMAGE_CACHE_MAX_AGE
+from app.services.url_builder import resolve_image_extension
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Images"])
+
+
+EXTENSION_CONTENT_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+
+
+def split_image_id(image_id: str) -> tuple[str, str | None]:
+    """Accept both /images/{uuid} and /images/{uuid}.{ext}."""
+    image_id = image_id.strip()
+    if "." not in image_id:
+        return image_id, None
+
+    base, suffix = image_id.rsplit(".", 1)
+    ext = f".{suffix.lower()}"
+    if ext in EXTENSION_CONTENT_TYPES:
+        return base, ext
+
+    return image_id, None
+
+
+def normalize_image_id(image_id: str) -> str:
+    return split_image_id(image_id)[0]
+
+
+def is_uuid_like(image_id: str) -> bool:
+    try:
+        return str(UUID(image_id)) == image_id.lower()
+    except ValueError:
+        return False
+
+
+def image_cache_headers() -> dict[str, str]:
+    return {
+        "Cache-Control": f"public, max-age={IMAGE_CACHE_MAX_AGE}, immutable"
+    }
+
+
+def image_filename(image: Image) -> str:
+    ext = resolve_image_extension(
+        content_type=image.content_type,
+        local_path=image.local_path
+    )
+    return f"{image.image_id}{ext}"
+
+
+def fast_local_response(image_id: str, ext: str | None):
+    """Serve new extension-based image URLs without a database lookup."""
+    if not ext or not is_uuid_like(image_id):
+        return None
+
+    local_file = IMAGES_DIR / f"{image_id}{ext}"
+    if not local_file.exists() or not local_file.is_file():
+        return None
+
+    return FileResponse(
+        path=str(local_file),
+        media_type=EXTENSION_CONTENT_TYPES.get(ext, "image/png"),
+        filename=f"{image_id}{ext}",
+        headers=image_cache_headers()
+    )
 
 
 @router.get("/images/{image_id}")
@@ -34,8 +100,15 @@ async def get_image(
     2. Download from R2 if local cache missing
     3. Return 404 if not found anywhere
     
-    Updates last_accessed_at on each access.
+    Image reads avoid per-request database writes so public URLs can handle
+    high read concurrency with less lock contention.
     """
+    image_id, requested_ext = split_image_id(image_id)
+
+    local_response = fast_local_response(image_id, requested_ext)
+    if local_response:
+        return local_response
+
     # Look up image in database
     result = await db.execute(
         select(Image).where(Image.image_id == image_id)
@@ -45,10 +118,6 @@ async def get_image(
     if not image:
         raise HTTPException(status_code=404, detail="Image not found")
     
-    # Update last accessed time
-    image.last_accessed_at = datetime.utcnow()
-    await db.commit()
-    
     # Check local cache
     if image.has_local_copy and image.local_path:
         local_file = IMAGES_DIR / image.local_path
@@ -56,7 +125,8 @@ async def get_image(
             return FileResponse(
                 path=str(local_file),
                 media_type=image.content_type or "image/png",
-                filename=f"{image_id}.png"
+                filename=image_filename(image),
+                headers=image_cache_headers()
             )
         else:
             # File missing but marked as local - update database
@@ -75,12 +145,13 @@ async def get_image(
             if image_bytes:
                 # Successfully downloaded and saved locally
                 # Now serve from local file
-                local_file = IMAGES_DIR / f"{image_id}.png"
+                local_file = IMAGES_DIR / (image.local_path or f"{image_id}.png")
                 if local_file.exists():
                     return FileResponse(
                         path=str(local_file),
                         media_type=image.content_type or "image/png",
-                        filename=f"{image_id}.png"
+                        filename=image_filename(image),
+                        headers=image_cache_headers()
                     )
                 else:
                     # Return bytes directly if file save failed
@@ -88,7 +159,8 @@ async def get_image(
                         content=image_bytes,
                         media_type=image.content_type or "image/png",
                         headers={
-                            "Content-Disposition": f'inline; filename="{image_id}.png"'
+                            "Cache-Control": f"public, max-age={IMAGE_CACHE_MAX_AGE}, immutable",
+                            "Content-Disposition": f'inline; filename="{image_filename(image)}"'
                         }
                     )
             else:
@@ -128,6 +200,8 @@ async def get_thumbnail(
     """
     from app.services.image_store import ImageStore
     from app.config import THUMBNAILS_DIR
+
+    image_id = normalize_image_id(image_id)
     
     image_store = ImageStore(db)
     

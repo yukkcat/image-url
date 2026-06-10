@@ -32,6 +32,10 @@ DATABASE_URL = os.getenv(
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "5643"))
 
+# Runtime limits
+MAX_CONCURRENT_UPSTREAM_REQUESTS = int(os.getenv("MAX_CONCURRENT_UPSTREAM_REQUESTS", "20"))
+IMAGE_CACHE_MAX_AGE = int(os.getenv("IMAGE_CACHE_MAX_AGE", "31536000"))
+
 # Session secret (generate random if not set)
 import secrets
 SESSION_SECRET = os.getenv("SESSION_SECRET", secrets.token_hex(32))

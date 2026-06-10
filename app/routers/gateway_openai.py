@@ -238,7 +238,13 @@ async def create_image(
             image = await image_store.save_from_base64(b64_data)
             
             # Build public URL
-            image_url = await build_image_url(request, db, image.image_id)
+            image_url = await build_image_url(
+                request,
+                db,
+                image.image_id,
+                content_type=image.content_type,
+                local_path=image.local_path
+            )
             
             result_data.append({
                 "url": image_url,
@@ -397,7 +403,13 @@ async def edit_image(
             image = await image_store.save_from_base64(b64_data)
             
             # Build public URL
-            image_url = await build_image_url(request, db, image.image_id)
+            image_url = await build_image_url(
+                request,
+                db,
+                image.image_id,
+                content_type=image.content_type,
+                local_path=image.local_path
+            )
             
             result_data.append({
                 "url": image_url,
@@ -1114,7 +1126,13 @@ async def _process_chat_response(
                         try:
                             b64_data = url.split(",", 1)[1]
                             image = await image_store.save_from_base64(b64_data)
-                            public_url = await build_image_url(request, db, image.image_id)
+                            public_url = await build_image_url(
+                                request,
+                                db,
+                                image.image_id,
+                                content_type=image.content_type,
+                                local_path=image.local_path
+                            )
                             
                             processed_images.append({
                                 "type": "image_url",
@@ -1177,7 +1195,13 @@ async def _process_chat_response(
                     
                     try:
                         image = await image_store.save_from_base64(b64_data)
-                        image_url = await build_image_url(request, db, image.image_id)
+                        image_url = await build_image_url(
+                            request,
+                            db,
+                            image.image_id,
+                            content_type=image.content_type,
+                            local_path=image.local_path
+                        )
                         
                         # Replace with URL in markdown
                         new_md = f"![{alt_text}]({image_url})"
@@ -1204,7 +1228,13 @@ async def _process_chat_response(
                         try:
                             # Save image
                             image = await image_store.save_from_base64(b64_data)
-                            image_url = await build_image_url(request, db, image.image_id)
+                            image_url = await build_image_url(
+                                request,
+                                db,
+                                image.image_id,
+                                content_type=image.content_type,
+                                local_path=image.local_path
+                            )
                             
                             # Replace base64 with URL
                             new_content = new_content.replace(full_match, image_url)
@@ -1240,7 +1270,13 @@ async def _process_chat_response(
                                 b64_data = b64_data.split(",", 1)[1]
                             
                             image = await image_store.save_from_base64(b64_data)
-                            image_url = await build_image_url(request, db, image.image_id)
+                            image_url = await build_image_url(
+                                request,
+                                db,
+                                image.image_id,
+                                content_type=image.content_type,
+                                local_path=image.local_path
+                            )
                             
                             new_item = {
                                 "type": "image_url",
@@ -1262,7 +1298,13 @@ async def _process_chat_response(
                         try:
                             b64_data = url.split(",", 1)[1]
                             image = await image_store.save_from_base64(b64_data)
-                            public_url = await build_image_url(request, db, image.image_id)
+                            public_url = await build_image_url(
+                                request,
+                                db,
+                                image.image_id,
+                                content_type=image.content_type,
+                                local_path=image.local_path
+                            )
                             
                             new_item = {
                                 "type": "image_url",

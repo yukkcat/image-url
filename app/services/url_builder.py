@@ -6,12 +6,40 @@ CRITICAL: This module ensures all image URLs returned to OpenWebUI
 use the correct public base URL (either from settings or inferred from request).
 """
 
+from pathlib import Path
 from typing import Optional
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.models import Settings
+
+
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
+CONTENT_TYPE_EXTENSIONS = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+}
+
+
+def resolve_image_extension(
+    content_type: Optional[str] = None,
+    local_path: Optional[str] = None
+) -> str:
+    """Resolve the best public file extension for an image URL."""
+    if local_path:
+        suffix = Path(local_path).suffix.lower()
+        if suffix in IMAGE_EXTENSIONS:
+            return ".jpg" if suffix == ".jpeg" else suffix
+
+    if content_type:
+        return CONTENT_TYPE_EXTENSIONS.get(content_type.lower(), ".png")
+
+    return ".png"
 
 
 async def get_settings(db: AsyncSession) -> Optional[Settings]:
@@ -92,23 +120,36 @@ async def get_public_base_url(request: Request, db: AsyncSession) -> str:
     return base.rstrip("/")
 
 
-async def build_image_url(request: Request, db: AsyncSession, image_id: str) -> str:
+async def build_image_url(
+    request: Request,
+    db: AsyncSession,
+    image_id: str,
+    content_type: Optional[str] = None,
+    local_path: Optional[str] = None
+) -> str:
     """
     Build the full public URL for an image.
     
     Ensures:
     - Proper base URL (from settings or inferred)
     - No double slashes
-    - Consistent format: {base}/images/{image_id}
+    - Consistent format: {base}/images/{image_id}.{ext}
     """
     base = await get_public_base_url(request, db)
-    return f"{base}/images/{image_id}"
+    ext = resolve_image_extension(content_type=content_type, local_path=local_path)
+    return f"{base}/images/{image_id}{ext}"
 
 
-def build_image_url_sync(base_url: str, image_id: str) -> str:
+def build_image_url_sync(
+    base_url: str,
+    image_id: str,
+    content_type: Optional[str] = None,
+    local_path: Optional[str] = None
+) -> str:
     """
     Synchronous version for building image URL when base is already known.
     Used in response formatting.
     """
     base = base_url.rstrip("/")
-    return f"{base}/images/{image_id}"
+    ext = resolve_image_extension(content_type=content_type, local_path=local_path)
+    return f"{base}/images/{image_id}{ext}"

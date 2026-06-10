@@ -19,6 +19,9 @@ ENV PORT=5643
 ENV IMAGES_DIR=/app/data/images
 ENV DB_DIR=/app/data/db
 ENV DATABASE_URL=sqlite+aiosqlite:///./data/db/picgate.db
+ENV WEB_CONCURRENCY=1
+ENV MAX_CONCURRENT_UPSTREAM_REQUESTS=20
+ENV IMAGE_CACHE_MAX_AGE=31536000
 
 # Expose port
 EXPOSE 5643
@@ -28,4 +31,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD python -c "import httpx; httpx.get('http://localhost:5643/health').raise_for_status()" || exit 1
 
 # Run the application
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5643"]
+CMD ["sh", "-c", "python -m uvicorn app.main:app --host ${HOST:-0.0.0.0} --port ${PORT:-5643} --workers ${WEB_CONCURRENCY:-1}"]
