@@ -1,6 +1,10 @@
 name: Build and Push Docker Image
 
 on:
+  push:
+    branches: [main]
+    tags:
+      - "v*.*.*"
   release:
     types: [published]
 
@@ -35,10 +39,11 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v5

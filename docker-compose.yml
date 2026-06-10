@@ -1,6 +1,7 @@
 services:
   picgate:
-    build: .
+    image: ghcr.io/yukkcat/image-url:latest
+    pull_policy: always
     container_name: picgate
     ports:
       - "5643:5643"
