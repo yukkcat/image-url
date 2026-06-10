@@ -63,7 +63,7 @@ async def setup_page(
     if await has_any_admin(db):
         return RedirectResponse(url="/admin/login", status_code=302)
     
-    return templates.TemplateResponse("setup.html", {"request": request})
+    return templates.TemplateResponse(request, "setup.html")
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -80,7 +80,7 @@ async def login_page(
     if is_authenticated(request):
         return RedirectResponse(url="/admin/dashboard", status_code=302)
     
-    return templates.TemplateResponse("login.html", {"request": request})
+    return templates.TemplateResponse(request, "login.html")
 
 
 @router.get("/dashboard", response_class=HTMLResponse)
@@ -92,8 +92,7 @@ async def dashboard_page(
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     
-    return templates.TemplateResponse("dashboard.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "dashboard.html", {
         "username": get_username(request)
     })
 
@@ -107,8 +106,7 @@ async def settings_page(
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     
-    return templates.TemplateResponse("settings.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "settings.html", {
         "username": get_username(request)
     })
 
@@ -122,8 +120,7 @@ async def cache_page(
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     
-    return templates.TemplateResponse("cache.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "cache.html", {
         "username": get_username(request)
     })
 
@@ -137,8 +134,7 @@ async def logs_page(
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     
-    return templates.TemplateResponse("logs.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "logs.html", {
         "username": get_username(request)
     })
 
@@ -152,8 +148,7 @@ async def images_page(
     if not is_authenticated(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     
-    return templates.TemplateResponse("images.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "images.html", {
         "username": get_username(request)
     })
 
